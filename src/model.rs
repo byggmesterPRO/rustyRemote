@@ -1,3 +1,4 @@
+use crate::i18n::trf;
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 
@@ -159,6 +160,9 @@ pub struct Store {
     /// Skip the update check at startup (stored inverted so old files default to "on").
     #[serde(default)]
     pub auto_update_off: bool,
+    /// UI language: English or Portuguese; `None` follows Windows.
+    #[serde(default)]
+    pub english: Option<bool>,
 }
 
 impl Store {
@@ -260,7 +264,7 @@ impl Store {
         let mut copy = self.get(id).filter(|n| !n.is_folder)?.clone();
         self.next_id += 1;
         copy.id = self.next_id;
-        copy.name = format!("{} (cópia)", copy.name);
+        copy.name = trf("{} (cópia)", copy.name);
         copy.favorite = false;
         copy.last_used = 0;
         self.nodes.push(copy);

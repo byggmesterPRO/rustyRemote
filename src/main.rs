@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod backup;
+mod i18n;
 mod model;
 mod probe;
 mod rdp;
@@ -11,6 +12,7 @@ use eframe::egui::{self, Color32, CornerRadius, Frame, Margin, RichText, Stroke,
 use egui_dock::{DockArea, DockState, Style, TabViewer};
 use egui_xterm::TerminalRuntime;
 use egui_xterm::pty::{PtyBackend, PtyConfig};
+use i18n::{tr, trf};
 use model::{Node, Os, Protocol, Quality, Sound, Store};
 use std::collections::HashSet;
 use theme::{Icon, with_icon};
@@ -36,11 +38,11 @@ fn now() -> u64 {
 fn ago(then: u64, now: u64) -> String {
     let s = now.saturating_sub(then);
     match s {
-        0..60 => "agora".into(),
-        60..3600 => format!("há {} min", s / 60),
-        3600..86400 => format!("há {} h", s / 3600),
-        86400..172800 => "ontem".into(),
-        _ => format!("há {} dias", s / 86400),
+        0..60 => tr("agora").into(),
+        60..3600 => trf("há {} min", s / 60),
+        3600..86400 => trf("há {} h", s / 3600),
+        86400..172800 => tr("ontem").into(),
+        _ => trf("há {} dias", s / 86400),
     }
 }
 
@@ -97,7 +99,7 @@ fn start(ctx: &egui::Context, node: Node) -> Session {
     if node.host.trim().is_empty() {
         return Session::Failed {
             node,
-            msg: "Defina o host ou IP no painel da conexão.".into(),
+            msg: tr("Defina o host ou IP no painel da conexão.").into(),
         };
     }
     match node.protocol {
@@ -111,7 +113,7 @@ fn spawn_ssh(ctx: &egui::Context, node: Node) -> Session {
     if node.host.starts_with('-') || node.username.starts_with('-') {
         return Session::Failed {
             node,
-            msg: "Host ou usuário inválido.".into(),
+            msg: tr("Host ou usuário inválido.").into(),
         };
     }
     let target = if node.username.is_empty() {
@@ -132,7 +134,7 @@ fn spawn_ssh(ctx: &egui::Context, node: Node) -> Session {
         }
         Err(e) => Session::Failed {
             node,
-            msg: format!("O ssh não iniciou: {e}"),
+            msg: trf("O ssh não iniciou: {}", e),
         },
     }
 }
@@ -214,6 +216,7 @@ impl App {
             updater.check(&cc.egui_ctx);
         }
         theme::install(&cc.egui_ctx, store.light_theme);
+        i18n::set_english(store.english);
         let hwnd = match cc.window_handle().map(|h| h.as_raw()) {
             Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
             _ => 0,
@@ -223,7 +226,7 @@ impl App {
         let home = Tab {
             uid: HOME,
             node: 0,
-            title: with_icon(Icon::House, "Início"),
+            title: with_icon(Icon::House, tr("Início")),
             session: Session::Home,
         };
         Self {
@@ -257,7 +260,7 @@ impl App {
 
     fn save(&mut self) {
         if let Err(e) = self.store.save() {
-            self.status = format!("Não foi possível salvar as conexões: {e}");
+            self.status = trf("Não foi possível salvar as conexões: {}", e);
         }
     }
 
@@ -338,13 +341,13 @@ impl App {
                 Action::About => self.about = true,
                 Action::Import => {
                     let file = rfd::FileDialog::new()
-                        .set_title("Importar conexões")
-                        .add_filter("Backup do rustyRemote", &["rrmg"])
+                        .set_title(tr("Importar conexões"))
+                        .add_filter(tr("Backup do rustyRemote"), &["rrmg"])
                         .pick_file();
                     if let Some(path) = file {
                         match std::fs::read(&path) {
                             Ok(bytes) => self.backup = Some(BackupDialog::new(Some(bytes))),
-                            Err(e) => self.status = format!("Não foi possível ler o arquivo: {e}"),
+                            Err(e) => self.status = trf("Não foi possível ler o arquivo: {}", e),
                         }
                     }
                 }
@@ -489,7 +492,15 @@ impl App {
             actions.push(Action::Select(n.id));
         }
         let edit_id = ui.make_persistent_id(("edit", n.id));
-        if theme::row_action(ui, r.rect, 4.0, edit_id, Icon::Pencil, "Editar", selected) {
+        if theme::row_action(
+            ui,
+            r.rect,
+            4.0,
+            edit_id,
+            Icon::Pencil,
+            tr("Editar"),
+            selected,
+        ) {
             actions.push(Action::Edit(n.id));
         }
         // Description, when there is one: an "i" left of the pencil, text in its tooltip.
@@ -504,32 +515,32 @@ impl App {
             if n.is_folder {
                 folder_add_items(ui, n.id, actions);
             }
-            if !n.is_folder && ui.button(with_icon(Icon::Play, "Conectar")).clicked() {
+            if !n.is_folder && ui.button(with_icon(Icon::Play, tr("Conectar"))).clicked() {
                 actions.push(Action::Open(n.id));
             }
-            if ui.button(with_icon(Icon::Pencil, "Editar")).clicked() {
+            if ui.button(with_icon(Icon::Pencil, tr("Editar"))).clicked() {
                 actions.push(Action::Edit(n.id));
             }
             if ui
-                .button(with_icon(Icon::TextCursorInput, "Renomear"))
+                .button(with_icon(Icon::TextCursorInput, tr("Renomear")))
                 .clicked()
             {
                 actions.push(Action::Rename(n.id));
             }
             if !n.is_folder {
                 let (icon, label) = if n.favorite {
-                    (Icon::StarOff, "Remover dos favoritos")
+                    (Icon::StarOff, tr("Remover dos favoritos"))
                 } else {
-                    (Icon::Star, "Favorito")
+                    (Icon::Star, tr("Favorito"))
                 };
                 if ui.button(with_icon(icon, label)).clicked() {
                     actions.push(Action::ToggleFavorite(n.id));
                 }
             }
-            if !n.is_folder && ui.button(with_icon(Icon::Copy, "Duplicar")).clicked() {
+            if !n.is_folder && ui.button(with_icon(Icon::Copy, tr("Duplicar"))).clicked() {
                 actions.push(Action::Duplicate(n.id));
             }
-            if ui.button(with_icon(Icon::Trash2, "Excluir")).clicked() {
+            if ui.button(with_icon(Icon::Trash2, tr("Excluir"))).clicked() {
                 actions.push(Action::Delete(n.id));
             }
         });
@@ -575,31 +586,34 @@ impl App {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Conexões").font(theme::semibold(theme::SIZE_TITLE)));
+                    ui.label(
+                        RichText::new(tr("Conexões")).font(theme::semibold(theme::SIZE_TITLE)),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         let (pin_icon, pin_label) = if self.store.sidebar_unpinned {
-                            (Icon::Pin, "Fixar menu")
+                            (Icon::Pin, tr("Fixar menu"))
                         } else {
-                            (Icon::PinOff, "Recolher menu")
+                            (Icon::PinOff, tr("Recolher menu"))
                         };
-                        let more = theme::icon_button(ui, Icon::EllipsisVertical, "Mais opções");
+                        let more =
+                            theme::icon_button(ui, Icon::EllipsisVertical, tr("Mais opções"));
                         egui::Popup::menu(&more).show(|ui| {
                             if ui
-                                .button(with_icon(Icon::Upload, "Exportar conexões…"))
+                                .button(with_icon(Icon::Upload, tr("Exportar conexões…")))
                                 .clicked()
                             {
                                 actions.push(Action::Export);
                             }
                             if ui
-                                .button(with_icon(Icon::Download, "Importar conexões…"))
+                                .button(with_icon(Icon::Download, tr("Importar conexões…")))
                                 .clicked()
                             {
                                 actions.push(Action::Import);
                             }
                             ui.separator();
                             if ui
-                                .button(with_icon(Icon::Info, "Sobre o rustyRemote"))
+                                .button(with_icon(Icon::Info, tr("Sobre o rustyRemote")))
                                 .clicked()
                             {
                                 actions.push(Action::About);
@@ -608,10 +622,10 @@ impl App {
                         if theme::icon_button(ui, pin_icon, pin_label).clicked() {
                             actions.push(Action::TogglePin);
                         }
-                        if theme::icon_button(ui, Icon::FolderPlus, "Nova pasta").clicked() {
+                        if theme::icon_button(ui, Icon::FolderPlus, tr("Nova pasta")).clicked() {
                             actions.push(Action::New { folder: true });
                         }
-                        if theme::icon_button(ui, Icon::Plus, "Nova conexão").clicked() {
+                        if theme::icon_button(ui, Icon::Plus, tr("Nova conexão")).clicked() {
                             actions.push(Action::New { folder: false });
                         }
                     });
@@ -619,7 +633,7 @@ impl App {
                 ui.add_space(6.0);
                 ui.add(
                     theme::text_input(&mut self.search)
-                        .hint_text(with_icon(Icon::Search, "Pesquisar conexões")),
+                        .hint_text(with_icon(Icon::Search, tr("Pesquisar conexões"))),
                 );
                 ui.add_space(8.0);
                 let home_active = self
@@ -629,7 +643,7 @@ impl App {
                 if theme::nav_row(
                     ui,
                     Icon::House,
-                    "Início",
+                    tr("Início"),
                     0.0,
                     home_active && self.selected.is_none(),
                 )
@@ -656,9 +670,9 @@ impl App {
                             if hits.is_empty() {
                                 ui.add_space(12.0);
                                 ui.label(
-                                    RichText::new(format!(
-                                        "Nada encontrado para \u{201c}{}\u{201d}.",
-                                        self.search.trim()
+                                    RichText::new(trf(
+                                        "Nada encontrado para “{}”.",
+                                        self.search.trim(),
                                     ))
                                     .color(theme::c().text_muted),
                                 );
@@ -678,7 +692,7 @@ impl App {
                         if !favs.is_empty() {
                             // Key 0 is never a node id, so it holds the "Favoritos" collapsed state.
                             let open = !self.collapsed.contains(&FAVORITES);
-                            if theme::section_label(ui, "Favoritos", open).clicked()
+                            if theme::section_label(ui, tr("Favoritos"), open).clicked()
                                 && !self.collapsed.remove(&FAVORITES)
                             {
                                 self.collapsed.insert(FAVORITES);
@@ -717,24 +731,27 @@ impl App {
                                 26.0,
                                 edit_id,
                                 Icon::Pencil,
-                                "Editar pasta",
+                                tr("Editar pasta"),
                                 false,
                             ) {
                                 actions.push(Action::Edit(f.id));
                             }
                             r.context_menu(|ui| {
                                 folder_add_items(ui, f.id, actions);
-                                if ui.button(with_icon(Icon::Pencil, "Editar pasta")).clicked() {
+                                if ui
+                                    .button(with_icon(Icon::Pencil, tr("Editar pasta")))
+                                    .clicked()
+                                {
                                     actions.push(Action::Edit(f.id));
                                 }
                                 if ui
-                                    .button(with_icon(Icon::TextCursorInput, "Renomear"))
+                                    .button(with_icon(Icon::TextCursorInput, tr("Renomear")))
                                     .clicked()
                                 {
                                     actions.push(Action::Rename(f.id));
                                 }
                                 if ui
-                                    .button(with_icon(Icon::Trash2, "Excluir pasta"))
+                                    .button(with_icon(Icon::Trash2, tr("Excluir pasta")))
                                     .clicked()
                                 {
                                     actions.push(Action::Delete(f.id));
@@ -762,15 +779,16 @@ impl App {
                 .unwrap_or_default();
         }
         // Folders this node may live in: never itself or one of its own sub-folders.
-        let folders: Vec<(Option<u64>, String)> = std::iter::once((None, "Sem pasta".to_string()))
-            .chain(
-                self.store
-                    .nodes
-                    .iter()
-                    .filter(|f| f.is_folder && !self.store.is_within(f.id, id))
-                    .map(|f| (Some(f.id), self.store.folder_path(f.id))),
-            )
-            .collect();
+        let folders: Vec<(Option<u64>, String)> =
+            std::iter::once((None, tr("Sem pasta").to_string()))
+                .chain(
+                    self.store
+                        .nodes
+                        .iter()
+                        .filter(|f| f.is_folder && !self.store.is_within(f.id, id))
+                        .map(|f| (Some(f.id), self.store.folder_path(f.id))),
+                )
+                .collect();
         let Some(n) = self.store.get_mut(id) else {
             return;
         };
@@ -791,7 +809,7 @@ impl App {
                         if theme::secondary_button_w(
                             ui,
                             Some(Icon::Trash2),
-                            "Excluir pasta",
+                            tr("Excluir pasta"),
                             ui.available_width(),
                         )
                         .clicked()
@@ -799,10 +817,12 @@ impl App {
                             actions.push(Action::Delete(id));
                         }
                     } else {
-                        if theme::primary_button_w(ui, Some(Icon::Play), "Conectar", w).clicked() {
+                        if theme::primary_button_w(ui, Some(Icon::Play), tr("Conectar"), w)
+                            .clicked()
+                        {
                             actions.push(Action::Open(id));
                         }
-                        if theme::icon_button(ui, Icon::Trash2, "Excluir conexão").clicked() {
+                        if theme::icon_button(ui, Icon::Trash2, tr("Excluir conexão")).clicked() {
                             actions.push(Action::Delete(id));
                         }
                     }
@@ -811,13 +831,13 @@ impl App {
 
         egui::CentralPanel::default().frame(Frame::new()).show(ui, |ui| {
             ui.horizontal(|ui| {
-                if theme::icon_button(ui, Icon::ArrowLeft, "Voltar (Esc)").clicked() {
+                if theme::icon_button(ui, Icon::ArrowLeft, tr("Voltar (Esc)")).clicked() {
                     self.inspector = false;
                 }
                 let title = match (n.is_folder, n.protocol) {
-                    (true, _) => "Editar pasta",
-                    (_, Protocol::Rdp) => "Editar conexão RDP",
-                    (_, Protocol::Ssh) => "Editar conexão SSH",
+                    (true, _) => tr("Editar pasta"),
+                    (_, Protocol::Rdp) => tr("Editar conexão RDP"),
+                    (_, Protocol::Ssh) => tr("Editar conexão SSH"),
                 };
                 ui.label(RichText::new(title).font(theme::semibold(theme::SIZE_TITLE)));
             });
@@ -825,10 +845,10 @@ impl App {
                 // Inset so labels and focus rings do not touch the sidebar edge; the wider right
                 // inset keeps the scroll bar (it floats over content) off the fields.
                 Frame::new().inner_margin(Margin { left: 4, right: 14, top: 0, bottom: 0 }).show(ui, |ui| {
-                    theme::group_title(ui, "Geral");
-                    theme::field(ui, "Nome", |ui| changed |= ui.add(theme::text_input(&mut n.name)).changed());
-                    theme::field(ui, "Pasta", |ui| {
-                        let current = folders.iter().find(|(p, _)| *p == n.parent).map_or("Sem pasta", |(_, s)| s.as_str());
+                    theme::group_title(ui, tr("Geral"));
+                    theme::field(ui, tr("Nome"), |ui| changed |= ui.add(theme::text_input(&mut n.name)).changed());
+                    theme::field(ui, tr("Pasta"), |ui| {
+                        let current = folders.iter().find(|(p, _)| *p == n.parent).map_or(tr("Sem pasta"), |(_, s)| s.as_str());
                         egui::ComboBox::from_id_salt("parent")
                             .width(ui.available_width())
                             .selected_text(current)
@@ -839,7 +859,7 @@ impl App {
                             });
                     });
                     if !n.is_folder {
-                        theme::field(ui, "Sistema operacional", |ui| {
+                        theme::field(ui, tr("Sistema operacional"), |ui| {
                             let cur = (n.os == Os::Linux) as usize;
                             if let Some(i) = theme::segmented(ui, &["Windows", "Linux"], cur).filter(|&i| i != cur) {
                                 n.os = if i == 0 { Os::Windows } else { Os::Linux };
@@ -847,15 +867,15 @@ impl App {
                             }
                         });
                     }
-                    theme::field(ui, "Descrição", |ui| {
-                        changed |= ui.add(theme::text_input(&mut n.description).hint_text("Opcional")).changed()
+                    theme::field(ui, tr("Descrição"), |ui| {
+                        changed |= ui.add(theme::text_input(&mut n.description).hint_text(tr("Opcional"))).changed()
                     });
                     if n.is_folder {
                         return;
                     }
 
-                    theme::group_title(ui, "Conexão");
-                    theme::field(ui, "Protocolo", |ui| {
+                    theme::group_title(ui, tr("Conexão"));
+                    theme::field(ui, tr("Protocolo"), |ui| {
                         let cur = (n.protocol == Protocol::Ssh) as usize;
                         if let Some(i) = theme::segmented(ui, &["RDP", "SSH"], cur).filter(|&i| i != cur) {
                             let before = n.protocol;
@@ -872,13 +892,13 @@ impl App {
                         let host_w = ui.available_width() - port_w - ui.spacing().item_spacing.x;
                         ui.vertical(|ui| {
                             ui.set_width(host_w);
-                            theme::field(ui, "Host ou IP", |ui| {
+                            theme::field(ui, tr("Host ou IP"), |ui| {
                                 changed |= ui.add(theme::text_input(&mut n.host).hint_text("10.0.0.5")).changed()
                             });
                         });
                         ui.vertical(|ui| {
                             ui.set_width(port_w);
-                            theme::field(ui, "Porta", |ui| {
+                            theme::field(ui, tr("Porta"), |ui| {
                                 if ui.add(theme::text_input(&mut self.port_buf)).changed() {
                                     if let Some(p) = self.port_buf.trim().parse::<u16>().ok().filter(|&p| p > 0) {
                                         n.port = p;
@@ -890,29 +910,29 @@ impl App {
                     });
                     if self.port_buf.trim().parse::<u16>().ok().filter(|&p| p > 0).is_none() {
                         ui.label(
-                            RichText::new(format!("Porta inválida: use 1 a 65535. Mantida em {}.", n.port))
+                            RichText::new(trf("Porta inválida: use 1 a 65535. Mantida em {}.", n.port))
                                 .font(theme::body(theme::SIZE_SMALL))
                                 .color(theme::c().danger),
                         );
                     }
 
-                    theme::group_title(ui, "Credenciais");
-                    theme::field(ui, "Usuário", |ui| changed |= ui.add(theme::text_input(&mut n.username)).changed());
+                    theme::group_title(ui, tr("Credenciais"));
+                    theme::field(ui, tr("Usuário"), |ui| changed |= ui.add(theme::text_input(&mut n.username)).changed());
                     match n.protocol {
                         Protocol::Rdp => {
-                            theme::field(ui, "Domínio", |ui| {
-                                changed |= ui.add(theme::text_input(&mut n.domain).hint_text("Opcional")).changed()
+                            theme::field(ui, tr("Domínio"), |ui| {
+                                changed |= ui.add(theme::text_input(&mut n.domain).hint_text(tr("Opcional"))).changed()
                             });
                         }
                         Protocol::Ssh => {}
                     }
-                    theme::field(ui, "Senha", |ui| {
+                    theme::field(ui, tr("Senha"), |ui| {
                         pw_commit = ui.add(theme::text_input(&mut self.pw_buf).password(true)).lost_focus();
                     });
                     let pw_hint = match n.protocol {
-                        Protocol::Rdp => "A senha fica no Gerenciador de Credenciais do Windows, não no arquivo.",
+                        Protocol::Rdp => tr("A senha fica no Gerenciador de Credenciais do Windows, não no arquivo."),
                         Protocol::Ssh => {
-                            "Digitada automaticamente quando o SSH pedir (uma vez). Fica no Gerenciador de Credenciais do Windows."
+                            tr("Digitada automaticamente quando o SSH pedir (uma vez). Fica no Gerenciador de Credenciais do Windows.")
                         }
                     };
                     ui.label(
@@ -922,42 +942,42 @@ impl App {
                     );
 
                     if n.protocol == Protocol::Rdp {
-                        theme::group_title(ui, "Recursos");
+                        theme::group_title(ui, tr("Recursos"));
                         let o = &mut n.rdp;
                         changed |= theme::toggle(
                             ui,
-                            "Área de transferência",
-                            "Copie e cole texto e arquivos entre este PC e a sessão (Ctrl+C / Ctrl+V).",
+                            tr("Área de transferência"),
+                            tr("Copie e cole texto e arquivos entre este PC e a sessão (Ctrl+C / Ctrl+V)."),
                             &mut o.clipboard,
                         );
                         changed |= theme::toggle(
                             ui,
-                            "Unidades de disco",
-                            "Seus discos aparecem em Este Computador, na sessão remota.",
+                            tr("Unidades de disco"),
+                            tr("Seus discos aparecem em Este Computador, na sessão remota."),
                             &mut o.drives,
                         );
                         changed |= theme::toggle(
                             ui,
-                            "Combinações de teclas",
-                            "Alt+Tab, Win e outros atalhos vão para a sessão remota.",
+                            tr("Combinações de teclas"),
+                            tr("Alt+Tab, Win e outros atalhos vão para a sessão remota."),
                             &mut o.key_combos,
                         );
                         changed |= theme::toggle(
                             ui,
-                            "Impressoras",
-                            "Imprima nas impressoras deste computador.",
+                            tr("Impressoras"),
+                            tr("Imprima nas impressoras deste computador."),
                             &mut o.printers,
                         );
                         changed |= theme::toggle(
                             ui,
-                            "Sessão de console",
-                            "Entra na sessão de console do servidor (administração).",
+                            tr("Sessão de console"),
+                            tr("Entra na sessão de console do servidor (administração)."),
                             &mut o.console,
                         );
                         ui.add_space(6.0);
-                        theme::field(ui, "Sons", |ui| {
+                        theme::field(ui, tr("Sons"), |ui| {
                             let cur = o.sound as usize;
-                            if let Some(i) = theme::segmented(ui, &["Neste PC", "No remoto", "Desligado"], cur)
+                            if let Some(i) = theme::segmented(ui, &[tr("Neste PC"), tr("No remoto"), tr("Desligado")], cur)
                                 .filter(|&i| i != cur)
                             {
                                 o.sound = [Sound::Local, Sound::Remote, Sound::Off][i];
@@ -965,10 +985,10 @@ impl App {
                             }
                         });
                         ui.add_space(6.0);
-                        theme::field(ui, "Qualidade", |ui| {
+                        theme::field(ui, tr("Qualidade"), |ui| {
                             let cur = o.quality as usize;
                             if let Some(i) =
-                                theme::segmented(ui, &["Automática", "Velocidade", "Qualidade"], cur)
+                                theme::segmented(ui, &[tr("Automática"), tr("Velocidade"), tr("Qualidade")], cur)
                                     .filter(|&i| i != cur)
                             {
                                 o.quality = [Quality::Auto, Quality::Speed, Quality::Best][i];
@@ -976,7 +996,7 @@ impl App {
                             }
                         });
                         ui.label(
-                            RichText::new("Mudanças valem na próxima conexão.")
+                            RichText::new(tr("Mudanças valem na próxima conexão."))
                                 .font(theme::body(theme::SIZE_SMALL))
                                 .color(theme::c().text_muted),
                         );
@@ -993,7 +1013,7 @@ impl App {
                     e.set_password(&self.pw_buf)
                 };
                 if let Err(e) = r {
-                    self.status = format!("A senha não foi salva: {e}");
+                    self.status = trf("A senha não foi salva: {}", e);
                 }
             }
         }
@@ -1043,21 +1063,21 @@ fn update_toast(
                         );
                         ui.vertical(|ui| {
                             ui.label(
-                                RichText::new(format!("Atualização disponível: rustyRemote {v}"))
+                                RichText::new(trf("Atualização disponível: rustyRemote {}", v))
                                     .strong()
                                     .color(c.text),
                             );
                             ui.label(
-                                RichText::new("Reinicie para usar a versão nova.")
+                                RichText::new(tr("Reinicie para usar a versão nova."))
                                     .small()
                                     .color(c.text_muted),
                             );
                         });
                         ui.add_space(24.0);
-                        let clicked = theme::primary_button(ui, None, "Reiniciar")
-                            .on_hover_text("Fecha as sessões abertas e abre a versão nova.")
+                        let clicked = theme::primary_button(ui, None, tr("Reiniciar"))
+                            .on_hover_text(tr("Fecha as sessões abertas e abre a versão nova."))
                             .clicked();
-                        if theme::secondary_button(ui, None, "Mais tarde").clicked() {
+                        if theme::secondary_button(ui, None, tr("Mais tarde")).clicked() {
                             ui.data_mut(|d| d.insert_temp(later, true));
                         }
                         if clicked {
@@ -1089,35 +1109,42 @@ impl App {
                 ui.vertical(|ui| {
                     ui.label(RichText::new("rustyRemote").font(theme::semibold(theme::SIZE_TITLE)));
                     ui.label(
-                        RichText::new(format!("Versão {}", update::VERSION)).color(theme::c().text_muted),
+                        RichText::new(trf("Versão {}", update::VERSION)).color(theme::c().text_muted),
                     );
                 });
             });
             ui.add_space(8.0);
             ui.label(
-                RichText::new("Conexões RDP e SSH em abas, feito em Rust + egui.")
+                RichText::new(tr("Conexões RDP e SSH em abas, feito em Rust + egui."))
                     .color(theme::c().text_muted),
             );
             ui.hyperlink_to(
                 format!("github.com/{}", update::REPO),
                 format!("https://github.com/{}", update::REPO),
             );
-            theme::group_title(ui, "Atualizações");
+            theme::group_title(ui, tr("Idioma"));
+            let cur = i18n::english() as usize;
+            if let Some(i) = theme::segmented(ui, &["Português", "English"], cur).filter(|&i| i != cur) {
+                self.store.english = Some(i == 1);
+                i18n::set_english(self.store.english);
+                self.save();
+            }
+            theme::group_title(ui, tr("Atualizações"));
             let mut auto = !self.store.auto_update_off;
             if theme::toggle(
                 ui,
-                "Atualizar automaticamente",
-                "Ao abrir, consulta o GitHub e instala a versão nova sozinho. Ela vale na próxima vez que o app abrir.",
+                tr("Atualizar automaticamente"),
+                tr("Ao abrir, consulta o GitHub e instala a versão nova sozinho. Ela vale na próxima vez que o app abrir."),
                 &mut auto,
             ) {
                 self.store.auto_update_off = !auto;
                 self.save();
             }
             let status = match self.updater.state() {
-                update::State::Checking => "Verificando e baixando…".to_string(),
-                update::State::UpToDate => "Você está na versão mais recente.".to_string(),
+                update::State::Checking => tr("Verificando e baixando…").to_string(),
+                update::State::UpToDate => tr("Você está na versão mais recente.").to_string(),
                 update::State::Failed(e) => e,
-                update::State::Installed(v) => format!("Versão {v} baixada."),
+                update::State::Installed(v) => trf("Versão {} baixada.", v),
                 update::State::Idle => String::new(),
             };
             if !status.is_empty() {
@@ -1126,8 +1153,8 @@ impl App {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if matches!(self.updater.state(), update::State::Installed(_)) {
-                    if theme::primary_button(ui, Some(Icon::RefreshCw), "Reiniciar")
-                        .on_hover_text("Fecha as sessões abertas e abre a versão nova.")
+                    if theme::primary_button(ui, Some(Icon::RefreshCw), tr("Reiniciar"))
+                        .on_hover_text(tr("Fecha as sessões abertas e abre a versão nova."))
                         .clicked()
                     {
                         // On success Velopack exits this process and starts the new version.
@@ -1135,10 +1162,10 @@ impl App {
                             self.status = e;
                         }
                     }
-                } else if theme::secondary_button(ui, Some(Icon::RefreshCw), "Verificar agora").clicked() {
+                } else if theme::secondary_button(ui, Some(Icon::RefreshCw), tr("Verificar agora")).clicked() {
                     self.updater.check(ctx);
                 }
-                close = theme::secondary_button(ui, None, "Fechar").clicked()
+                close = theme::secondary_button(ui, None, tr("Fechar")).clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape));
             });
         });
@@ -1183,17 +1210,20 @@ fn drop_before(ui: &egui::Ui, r: &egui::Response, target: u64, actions: &mut Vec
 /// "New connection/folder" and "sort" entries of a folder's context menu, followed by a separator.
 fn folder_add_items(ui: &mut egui::Ui, folder: u64, actions: &mut Vec<Action>) {
     // `add` places the new node under the selected folder, so select it first.
-    if ui.button(with_icon(Icon::Plus, "Nova conexão")).clicked() {
+    if ui
+        .button(with_icon(Icon::Plus, tr("Nova conexão")))
+        .clicked()
+    {
         actions.extend([Action::Select(folder), Action::New { folder: false }]);
     }
     if ui
-        .button(with_icon(Icon::FolderPlus, "Nova pasta"))
+        .button(with_icon(Icon::FolderPlus, tr("Nova pasta")))
         .clicked()
     {
         actions.extend([Action::Select(folder), Action::New { folder: true }]);
     }
     if ui
-        .button(with_icon(Icon::ArrowDownAZ, "Ordenar A–Z"))
+        .button(with_icon(Icon::ArrowDownAZ, tr("Ordenar A–Z")))
         .clicked()
     {
         actions.push(Action::SortFolder(folder));
@@ -1230,32 +1260,32 @@ impl App {
         let mut cancel = false;
         egui::Modal::new(egui::Id::unique("backup-dialog")).show(ctx, |ui| {
             ui.set_width(380.0);
-            let title = if export { "Exportar conexões" } else { "Importar conexões" };
+            let title = if export { tr("Exportar conexões") } else { tr("Importar conexões") };
             ui.label(RichText::new(title).font(theme::semibold(theme::SIZE_TITLE)));
             let body = if export {
-                "O arquivo leva as conexões e as senhas, criptografado com a senha abaixo. Guarde a senha: sem ela o arquivo não abre."
+                tr("O arquivo leva as conexões e as senhas, criptografado com a senha abaixo. Guarde a senha: sem ela o arquivo não abre.")
             } else {
-                "Digite a senha usada na exportação. As conexões entram como novas, nada existente é alterado."
+                tr("Digite a senha usada na exportação. As conexões entram como novas, nada existente é alterado.")
             };
             ui.label(RichText::new(body).color(theme::c().text_muted));
             ui.add_space(10.0);
-            let first = theme::field(ui, "Senha do arquivo", |ui| ui.add(theme::text_input(&mut d.pw).password(true)));
+            let first = theme::field(ui, tr("Senha do arquivo"), |ui| ui.add(theme::text_input(&mut d.pw).password(true)));
             if ui.memory(|m| m.focused().is_none()) {
                 first.request_focus();
             }
             if export {
-                theme::field(ui, "Confirmar senha", |ui| ui.add(theme::text_input(&mut d.pw2).password(true)));
+                theme::field(ui, tr("Confirmar senha"), |ui| ui.add(theme::text_input(&mut d.pw2).password(true)));
             }
             if !d.error.is_empty() {
                 ui.label(RichText::new(&d.error).color(theme::c().danger));
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let label = if export { "Exportar…" } else { "Importar" };
+                let label = if export { tr("Exportar…") } else { tr("Importar") };
                 let icon = if export { Icon::Upload } else { Icon::Download };
                 go = theme::primary_button(ui, Some(icon), label).clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Enter));
-                cancel = theme::secondary_button(ui, None, "Cancelar").clicked()
+                cancel = theme::secondary_button(ui, None, tr("Cancelar")).clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape));
             });
         });
@@ -1282,10 +1312,10 @@ impl App {
     fn export(&mut self) -> Result<Option<String>, String> {
         let d = self.backup.as_ref().ok_or("")?;
         if d.pw.chars().count() < 8 {
-            return Err("Use uma senha com pelo menos 8 caracteres.".into());
+            return Err(tr("Use uma senha com pelo menos 8 caracteres.").into());
         }
         if d.pw != d.pw2 {
-            return Err("As senhas não conferem.".into());
+            return Err(tr("As senhas não conferem.").into());
         }
         let passwords = self
             .store
@@ -1301,26 +1331,27 @@ impl App {
         let plain = serde_json::to_vec(&bundle).map_err(|e| e.to_string())?;
         let file = backup::encrypt(&plain, &d.pw)?;
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Exportar conexões")
-            .set_file_name("conexoes.rrmg")
-            .add_filter("Backup do rustyRemote", &["rrmg"])
+            .set_title(tr("Exportar conexões"))
+            .set_file_name(tr("conexoes.rrmg"))
+            .add_filter(tr("Backup do rustyRemote"), &["rrmg"])
             .save_file()
         else {
             return Ok(None);
         };
-        std::fs::write(&path, file).map_err(|e| format!("Não foi possível salvar: {e}"))?;
+        std::fs::write(&path, file).map_err(|e| trf("Não foi possível salvar: {}", e))?;
         let n = self.store.nodes.iter().filter(|n| !n.is_folder).count();
-        Ok(Some(format!(
-            "{n} conexões exportadas para {}.",
-            path.display()
-        )))
+        Ok(Some(
+            tr("{n} conexões exportadas para {path}.")
+                .replace("{n}", &n.to_string())
+                .replace("{path}", &path.display().to_string()),
+        ))
     }
 
     fn import(&mut self) -> Result<Option<String>, String> {
         let d = self.backup.as_ref().ok_or("")?;
         let plain = backup::decrypt(d.file.as_deref().unwrap_or_default(), &d.pw)?;
         let bundle: model::Bundle = serde_json::from_slice(&plain)
-            .map_err(|_| "Conteúdo do backup inválido.".to_string())?;
+            .map_err(|_| tr("Conteúdo do backup inválido.").to_string())?;
         let count = bundle.nodes.iter().filter(|n| !n.is_folder).count();
         let map = self.store.import(bundle.nodes);
         for (old, new) in map {
@@ -1331,16 +1362,16 @@ impl App {
             }
         }
         self.save();
-        Ok(Some(format!("{count} conexões importadas.")))
+        Ok(Some(trf("{} conexões importadas.", count)))
     }
 }
 
 /// Icon and label of the button that switches to the other theme.
 fn theme_toggle(light: bool) -> (Icon, &'static str) {
     if light {
-        (Icon::Moon, "Tema escuro")
+        (Icon::Moon, tr("Tema escuro"))
     } else {
-        (Icon::Sun, "Tema claro")
+        (Icon::Sun, tr("Tema claro"))
     }
 }
 
@@ -1490,19 +1521,19 @@ struct Viewer<'a> {
 impl Viewer<'_> {
     fn home(&mut self, ui: &mut egui::Ui) {
         if !self.store.nodes.iter().any(|n| !n.is_folder) {
-            let body = "Crie a primeira para acessar um servidor por RDP ou SSH.";
+            let body = tr("Crie a primeira para acessar um servidor por RDP ou SSH.");
             if theme::state_message(
                 ui,
                 Icon::Server,
-                "Nenhuma conexão ainda",
+                tr("Nenhuma conexão ainda"),
                 body,
-                Some("Nova conexão"),
+                Some(tr("Nova conexão")),
             ) {
                 self.actions.push(Action::New { folder: false });
             }
             return;
         }
-        let mut groups: Vec<(String, Option<u64>)> = vec![("Acesso rápido".into(), None)];
+        let mut groups: Vec<(String, Option<u64>)> = vec![(tr("Acesso rápido").into(), None)];
         for f in self.store.nodes.iter().filter(|n| n.is_folder) {
             groups.push((self.store.folder_path(f.id), Some(f.id)));
         }
@@ -1528,9 +1559,10 @@ impl Viewer<'_> {
                 Frame::new().inner_margin(Margin::same(24)).show(ui, |ui| {
                     self.quick_bar(ui);
                     ui.add_space(24.0);
-                    for (title, items, recents) in
-                        [("Favoritos", &favs, false), ("Recentes", &recent, true)]
-                    {
+                    for (title, items, recents) in [
+                        (tr("Favoritos"), &favs, false),
+                        (tr("Recentes"), &recent, true),
+                    ] {
                         if items.is_empty() {
                             continue;
                         }
@@ -1602,7 +1634,7 @@ impl Viewer<'_> {
 
     /// "Conexão rápida": `[user@]host[:port]`, RDP/SSH, Conectar. Nothing is saved.
     fn quick_bar(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Conexão rápida").font(theme::semibold(theme::SIZE_TITLE)));
+        ui.label(RichText::new(tr("Conexão rápida")).font(theme::semibold(theme::SIZE_TITLE)));
         ui.add_space(10.0);
         let mut go = false;
         ui.horizontal(|ui| {
@@ -1611,7 +1643,7 @@ impl Viewer<'_> {
             let w = (ui.available_width() - seg_w - btn_w - 2.0 * gap).max(160.0);
             let r = ui.add_sized(
                 [w, theme::CONTROL_H],
-                theme::text_input(self.quick).hint_text("usuário@host:porta"),
+                theme::text_input(self.quick).hint_text(tr("usuário@host:porta")),
             );
             go |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             ui.allocate_ui(vec2(seg_w, theme::CONTROL_H), |ui| {
@@ -1619,7 +1651,7 @@ impl Viewer<'_> {
                     *self.quick_ssh = i == 1;
                 }
             });
-            go |= theme::primary_button_w(ui, Some(Icon::Play), "Conectar", btn_w).clicked();
+            go |= theme::primary_button_w(ui, Some(Icon::Play), tr("Conectar"), btn_w).clicked();
         });
         if go {
             let proto = if *self.quick_ssh {
@@ -1646,7 +1678,7 @@ impl Viewer<'_> {
                 ui.spacing_mut().item_spacing.x = gap;
                 for n in chunk {
                     let sub = match (n.host.is_empty(), recents) {
-                        (true, _) => "Sem host definido".to_string(),
+                        (true, _) => tr("Sem host definido").to_string(),
                         (false, true) => format!("{} · {}", ago(n.last_used, now), n.host),
                         (false, false) => n.host.clone(),
                     };
@@ -1660,13 +1692,10 @@ impl Viewer<'_> {
                         let (color, tip) = if up {
                             (
                                 theme::c().success,
-                                format!("Online: porta {} respondeu", n.port),
+                                trf("Online: porta {} respondeu", n.port),
                             )
                         } else {
-                            (
-                                theme::c().danger,
-                                format!("Sem resposta na porta {}", n.port),
-                            )
+                            (theme::c().danger, trf("Sem resposta na porta {}", n.port))
                         };
                         let center = egui::pos2(r.rect.right() - 18.0, r.rect.top() + 18.0);
                         ui.painter().circle_filled(center, 4.5, color);
@@ -1683,16 +1712,16 @@ impl Viewer<'_> {
                         self.actions.push(Action::Open(n.id));
                     }
                     r.context_menu(|ui| {
-                        if ui.button(with_icon(Icon::Play, "Conectar")).clicked() {
+                        if ui.button(with_icon(Icon::Play, tr("Conectar"))).clicked() {
                             self.actions.push(Action::Open(n.id));
                         }
-                        if ui.button(with_icon(Icon::Pencil, "Editar")).clicked() {
+                        if ui.button(with_icon(Icon::Pencil, tr("Editar"))).clicked() {
                             self.actions.push(Action::Edit(n.id));
                         }
-                        if ui.button(with_icon(Icon::Copy, "Duplicar")).clicked() {
+                        if ui.button(with_icon(Icon::Copy, tr("Duplicar"))).clicked() {
                             self.actions.push(Action::Duplicate(n.id));
                         }
-                        if ui.button(with_icon(Icon::Trash2, "Excluir")).clicked() {
+                        if ui.button(with_icon(Icon::Trash2, tr("Excluir"))).clicked() {
                             self.actions.push(Action::Delete(n.id));
                         }
                     });
@@ -1707,6 +1736,9 @@ impl TabViewer for Viewer<'_> {
     type Tab = Tab;
 
     fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
+        if tab.uid == HOME {
+            return with_icon(Icon::House, tr("Início")).into();
+        }
         tab.title.clone().into()
     }
 
@@ -1792,7 +1824,7 @@ impl TabViewer for Viewer<'_> {
                         ui.add_space(ui.available_height() / 2.0 - 30.0);
                         ui.add(egui::Spinner::new().size(24.0).color(theme::c().accent));
                         ui.add_space(8.0);
-                        ui.label(RichText::new("Conectando…").color(theme::c().text_muted));
+                        ui.label(RichText::new(tr("Conectando…")).color(theme::c().text_muted));
                     });
                     ui.ctx()
                         .request_repaint_after(std::time::Duration::from_millis(250));
@@ -1801,9 +1833,9 @@ impl TabViewer for Viewer<'_> {
                     if theme::state_message(
                         ui,
                         Icon::Unplug,
-                        "Sessão encerrada",
-                        "A conexão remota foi fechada.",
-                        Some("Reconectar"),
+                        tr("Sessão encerrada"),
+                        tr("A conexão remota foi fechada."),
+                        Some(tr("Reconectar")),
                     ) {
                         let _ = s.reconnect();
                     }
@@ -1813,9 +1845,9 @@ impl TabViewer for Viewer<'_> {
                 if theme::state_message(
                     ui,
                     Icon::TriangleAlert,
-                    "Não foi possível conectar",
+                    tr("Não foi possível conectar"),
                     msg,
-                    Some("Tentar novamente"),
+                    Some(tr("Tentar novamente")),
                 ) {
                     retry = Some(node.clone());
                 }
@@ -1894,7 +1926,7 @@ impl eframe::App for App {
                         .inner_margin(Margin::symmetric(4, 10)),
                 )
                 .show(ui, |ui| {
-                    let r = theme::rail_button(ui, Icon::Network, "Conexões", self.flyout);
+                    let r = theme::rail_button(ui, Icon::Network, tr("Conexões"), self.flyout);
                     if r.hovered() || r.clicked() {
                         self.flyout = true;
                     }
@@ -2016,7 +2048,7 @@ impl eframe::App for App {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if theme::icon_button(ui, Icon::X, "Dispensar").clicked() {
+                                    if theme::icon_button(ui, Icon::X, tr("Dispensar")).clicked() {
                                         self.status.clear();
                                     }
                                 },
@@ -2038,7 +2070,7 @@ impl eframe::App for App {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if theme::icon_button(ui, Icon::X, "Dispensar").clicked() {
+                                    if theme::icon_button(ui, Icon::X, tr("Dispensar")).clicked() {
                                         self.notice.clear();
                                     }
                                 },
@@ -2072,24 +2104,24 @@ impl eframe::App for App {
                 .map(|n| (n.name.clone(), n.is_folder))
                 .unwrap_or_default();
             let body = if folder {
-                "A pasta e tudo dentro dela serão removidos."
+                tr("A pasta e tudo dentro dela serão removidos.")
             } else {
-                "A conexão e a senha salva serão removidas."
+                tr("A conexão e a senha salva serão removidas.")
             };
             egui::Modal::new(egui::Id::unique("confirm-delete")).show(&ctx, |ui| {
                 ui.set_width(360.0);
                 ui.label(
-                    RichText::new(format!("Excluir \u{201c}{name}\u{201d}?"))
+                    RichText::new(trf("Excluir “{}”?", name))
                         .font(theme::semibold(theme::SIZE_TITLE)),
                 );
                 ui.label(RichText::new(body).color(theme::c().text_muted));
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
-                    if theme::primary_button(ui, Some(Icon::Trash2), "Excluir").clicked() {
+                    if theme::primary_button(ui, Some(Icon::Trash2), tr("Excluir")).clicked() {
                         self.delete(id);
                         self.confirm_delete = None;
                     }
-                    if theme::secondary_button(ui, None, "Cancelar").clicked()
+                    if theme::secondary_button(ui, None, tr("Cancelar")).clicked()
                         || ui.input(|i| i.key_pressed(egui::Key::Escape))
                     {
                         self.confirm_delete = None;

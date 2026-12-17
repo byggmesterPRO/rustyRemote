@@ -2,7 +2,7 @@
 
 [English](README.md) | Português
 
-Gerenciador de conexões remotas para Windows, no estilo do mRemoteNG, feito em Rust + egui.
+Gerenciador de conexões remotas para Windows, no estilo do mRemoteNG, feito em Rust + egui. A interface é em português ou inglês: segue o Windows e pode ser trocada em **⋮ → Sobre o rustyRemote**.
 
 - **RDP embutido em abas** (controle ActiveX do Windows), reconecta no tamanho da janela ao maximizar.
 - **SSH** em terminal na aba, com senha salva.

@@ -1,6 +1,7 @@
 //! Updates through Velopack, fed by this repo's GitHub Releases (published with `vpk`).
 //! A found update is downloaded in the background; Velopack applies it the next time the app
 //! starts (`VelopackApp::run` in `main`), or right away on "Reiniciar agora".
+use crate::i18n::{tr, trf};
 use std::sync::{Arc, Mutex};
 use velopack::sources::GithubSource;
 use velopack::{UpdateCheck, UpdateManager};
@@ -46,8 +47,9 @@ impl Updater {
     /// Looks for a newer release and downloads it. No-op while busy or already downloaded.
     pub fn check(&self, ctx: &eframe::egui::Context) {
         let Some(um) = self.um.clone() else {
-            *self.state.lock().unwrap() =
-                State::Failed("Atualizações só funcionam na versão instalada pelo Setup.".into());
+            *self.state.lock().unwrap() = State::Failed(
+                tr("Atualizações só funcionam na versão instalada pelo Setup.").into(),
+            );
             return;
         };
         {
@@ -62,10 +64,10 @@ impl Updater {
             let next = match um.check_for_updates() {
                 Ok(UpdateCheck::UpdateAvailable(info)) => match um.download_updates(&info, None) {
                     Ok(()) => State::Installed(info.TargetFullRelease.Version.clone()),
-                    Err(e) => State::Failed(format!("Falha ao baixar a atualização: {e}")),
+                    Err(e) => State::Failed(trf("Falha ao baixar a atualização: {}", e)),
                 },
                 Ok(_) => State::UpToDate,
-                Err(e) => State::Failed(format!("Não foi possível verificar: {e}")),
+                Err(e) => State::Failed(trf("Não foi possível verificar: {}", e)),
             };
             *me.state.lock().unwrap() = next;
             ctx.request_repaint();
@@ -74,10 +76,10 @@ impl Updater {
 
     /// Exits, applies the downloaded update and starts the new version.
     pub fn restart(&self) -> Result<(), String> {
-        let um = self.um.as_ref().ok_or("Sem atualização pendente.")?;
+        let um = self.um.as_ref().ok_or(tr("Sem atualização pendente."))?;
         let asset = um
             .get_update_pending_restart()
-            .ok_or("Sem atualização pendente.")?;
+            .ok_or(tr("Sem atualização pendente."))?;
         um.apply_updates_and_restart(&asset)
             .map_err(|e| e.to_string())
     }

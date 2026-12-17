@@ -2,7 +2,7 @@
 
 English | [Português](README.pt-BR.md)
 
-Remote connection manager for Windows in the style of mRemoteNG, written in Rust + egui. The app's interface is in Portuguese.
+Remote connection manager for Windows in the style of mRemoteNG, written in Rust + egui. The app's interface is in English or Portuguese: it follows Windows, and you can change it under **⋮ → About rustyRemote**.
 
 - **RDP embedded in tabs** (the Windows ActiveX control), reconnecting at the window's size when it is maximized.
 - **SSH** in a terminal tab, with saved passwords.
