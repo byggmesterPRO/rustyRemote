@@ -1,38 +1,44 @@
 # rustyRemote
 
-Gerenciador de conexões remotas para Windows, no estilo do mRemoteNG, feito em Rust + egui.
+English | [Português](README.pt-BR.md)
 
-- **RDP embutido em abas** (controle ActiveX do Windows), reconecta no tamanho da janela ao maximizar.
-- **SSH** em terminal na aba, com senha salva.
-- Recursos RDP por conexão: área de transferência, unidades de disco, impressoras, combinações de teclas, sessão de console, som.
-- Pastas, favoritos, recentes, busca, conexão rápida, status online de cada host.
-- Senhas no **Gerenciador de Credenciais do Windows**, nunca em arquivo.
-- Exportar/importar conexões em arquivo `.rrmg` criptografado (Argon2id + AES-256-GCM).
-- Tema Dracula e tema claro.
-- Atualização automática pelas Releases deste repositório.
+Remote connection manager for Windows in the style of mRemoteNG, written in Rust + egui. The app's interface is in Portuguese.
 
-## Instalar
+- **RDP embedded in tabs** (the Windows ActiveX control), reconnecting at the window's size when it is maximized.
+- **SSH** in a terminal tab, with saved passwords.
+- RDP options per connection: clipboard, drives, printers, key combinations, console session, sound, picture quality.
+- Folders, favorites, recent connections, search, quick connect, and online status for each host.
+- Passwords stay in the **Windows Credential Manager**, never in a file.
+- Export and import connections as an encrypted `.rrmg` file (Argon2id + AES-256-GCM).
+- Dracula theme and light theme.
+- Automatic updates from this repository's Releases.
 
-Baixe o `rustyRemote-win-Setup.exe` da [última release](../../releases/latest) e execute. O app instala em `%LocalAppData%\rustyRemote`, cria atalho e se atualiza sozinho.
+## Install
 
-As conexões ficam em `%APPDATA%\rustyRemote\connections.json`.
+Download `rustyRemote-win-Setup.exe` from the [latest release](../../releases/latest) and run it. The app installs to `%LocalAppData%\rustyRemote`, creates a shortcut and keeps itself up to date.
 
-## Compilar
+Connections are stored in `%APPDATA%\rustyRemote\connections.json`.
+
+## Build
 
 ```
 cargo build --release
 ```
 
-O executável sai em `target\release\rustyRemote.exe`.
+The executable is written to `target\release\rustyRemote.exe`.
 
-## Publicar uma versão
+## Publish a version
 
-Requer o [vpk](https://docs.velopack.io) (`dotnet tool install -g vpk`).
+Requires [vpk](https://docs.velopack.io) (`dotnet tool install -g vpk`).
 
-1. Suba `version` no `Cargo.toml`.
+1. Bump `version` in `Cargo.toml`.
 2. `cargo build --release`
-3. Copie `target\release\rustyRemote.exe` para uma pasta vazia, por exemplo `pub`.
+3. Copy `target\release\rustyRemote.exe` to an empty folder, for example `pub`.
 4. `vpk pack -u rustyRemote -v X.Y.Z -p pub -e rustyRemote.exe --packTitle rustyRemote`
 5. `vpk upload github --repoUrl https://github.com/norbertojr/rustyRemote --token <token> --publish --releaseName vX.Y.Z --tag vX.Y.Z`
 
-Os apps instalados baixam a versão nova ao abrir e passam a usá-la na próxima abertura.
+Installed apps download the new version when they start or at the hourly check, then show a notice to restart.
+
+## License
+
+[MIT](LICENSE)
